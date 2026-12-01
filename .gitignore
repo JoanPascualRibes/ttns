@@ -1,15 +1,13 @@
-# --- Instrucciones para el asistente (no publicar) ---
+# Local, not part of the project
 CLAUDE.md
 CLAUDE.local.md
 .claude/
 AGENTS.md
-
-# --- Notas de contexto privado (no publicar) ---
 private/
 notes/private/
 *.private.md
 
-# --- Python / entornos ---
+# Python / environments
 __pycache__/
 *.py[cod]
 .venv/
