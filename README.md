@@ -100,17 +100,31 @@ Same TTN, now with bond dimension 2 and the full truth table, from small init (�
 the way the script finds the plateaus (runs where the loss barely changes) and, at the point of each
 with the smallest gradient, computes the full Hessian (52 parameters): how many directions go down,
 how many are flat. The dotted lines are the Eckart–Young losses, the best any function of rank k
-across the root split can do.
+across the root split can do. (A first version of this section said the plateaus sat on these lines;
+only the first one, at the origin, does in general, see below.)
 
 ![Saddles](figures/saddles.png)
 
-- **The plateaus sit on the Eckart–Young levels.** `parity` and `xor_and` go rank 0 → rank 1 → exact,
-  and their plateaus are at exactly the rank-0 and rank-1 losses (0.25 and 0.125 for `parity`, 0.234
-  and 0.117 for `xor_and`). For `parity` the rank-1 plateau is the loss of predicting the mean ½.
-  So the network adds one direction across the root at a time, as deep linear networks add one
-  singular mode at a time.
+- **The plateau after the origin is a product of pair functions, not the best rank-1 cut.** The first plateau is
+  at the origin (the zero function, the rank-0 level). The next one is *not* the best function of
+  rank 1 across the root (the dotted rank-1 line). It is the best function of rank 1 on *every* bond:
+  a product g₁(x₁, x₂) g₂(x₃, x₄) g₃(x₅, x₆) g₄(x₇, x₈) of one function per input pair. Loss of the
+  first plateau below the origin (median over the seeds that left the origin within 8000 steps, from
+  `experiments/plateau_functions.py`):
+
+  | target | origin | best rank 1 across the root | best product of pair functions | plateau |
+  |---|---|---|---|---|
+  | `and_or` | 0.342 | 0.052 | 0.063 | 0.063 |
+  | `xor_and` | 0.234 | 0.117 | 0.121 | 0.121 |
+  | `parity` | 0.250 | 0.125 | 0.125 | 0.125 |
+  | `majority` | 0.182 | 0.038 | 0.047 | 0.047 |
+
+  For `parity` the two coincide: both are the constant ½. So training does not add one singular mode
+  of the root cut at a time, as a deep linear network would. It first switches on one direction on
+  every bond at once, and only then adds rank. (One `xor_and` seed out of 16 stops instead at 0.1171,
+  the rank-1 root level, a saddle with 14 descent directions.)
 - **They are saddles, not minima.** Each plateau has descent directions in its Hessian (9–25 at the
-  plateaus marked). Yet `parity` stays on its rank-1 plateau for 20k steps with seed 0, and 12 of 16
+  plateaus marked). Yet `parity` stays on its second plateau (the constant ½) for 20k steps with seed 0, and 12 of 16
   seeds have not left it after 30k: its negative eigenvalues are tiny (about −4·10⁻⁴ against 1 for the
   largest).
 - **The minima are non-degenerate up to gauge.** Every minimum found has exactly 24 zero Hessian
@@ -123,7 +137,8 @@ across the root split can do.
 
 Reproduce: `python experiments/saddles.py` (about 10 minutes on 4 cores; per-plateau Hessian counts
 in `results/saddles_<target>.csv`, loss curves in `results/saddles_<target>_curve.csv`, final points
-for every seed in `results/saddles_seeds.csv`).
+for every seed in `results/saddles_seeds.csv`); the table comes from
+`python experiments/plateau_functions.py` (about a minute; `results/plateau_functions.csv`).
 
 ## How long does training sit at the origin? (init scale and depth, no copying)
 
@@ -141,8 +156,8 @@ the loss of the zero function (target `and_or`, lr 0.3, 3 seeds per point).
 - **Depth makes the origin much stickier.** At α = 10⁻⁵ the n = 8 network waits about 100 times
   longer than the n = 4 one (≈ 1.8·10⁵ against ≈ 1.6·10³ steps for r = 2). This is the deep-linear
   picture (Saxe et al. 2014) with depth replaced by the degree n − 1 of the tree.
-- **Bond dimension changes the constant, not the exponent:** r = 4 leaves the origin 2–3 times sooner
-  than r = 2 at the same α.
+- **Bond dimension changes the constant, not the exponent:** r = 4 leaves the origin about 3 times
+  sooner than r = 2 at the same α (2.8 times at α = 10⁻⁵, 3.7 at α = 0.1).
 - For n = 16 the per-entry scale α^(1/15)/√r is not small for any α we can wait for, so it never
   sits in this regime; it is left out.
 
