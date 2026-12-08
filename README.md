@@ -125,6 +125,30 @@ Reproduce: `python experiments/saddles.py` (about 10 minutes on 4 cores; per-pla
 in `results/saddles_<target>.csv`, loss curves in `results/saddles_<target>_curve.csv`, final points
 for every seed in `results/saddles_seeds.csv`).
 
+## How long does training sit at the origin? (init scale and depth, no copying)
+
+The TTN's output is a product of n − 1 node tensors along every path, so it is a homogeneous
+polynomial of degree n − 1 in the parameters. From small balanced init of per-entry scale s₀, gradient
+flow grows the scale like ds/dt ∝ s^(n−2), so the first plateau, at the origin, lasts about
+s₀^−(n−3) ∝ α^−(n−3)/(n−1) steps. The script measures the number of steps until the loss is 10% below
+the loss of the zero function (target `and_or`, lr 0.3, 3 seeds per point).
+
+![Escape time](figures/escape_time.png)
+
+- **The exponent matches.** Fitted on α ≤ 10⁻³: −0.36 for n = 4 (predicted −1/3) and −0.71 for
+  n = 8 (predicted −5/7 ≈ −0.71), with bond dimension 2 or 4. At larger α the plateau is only tens of
+  steps long and the slope steepens, because the time to actually go down the loss then counts too.
+- **Depth makes the origin much stickier.** At α = 10⁻⁵ the n = 8 network waits about 100 times
+  longer than the n = 4 one (≈ 1.8·10⁵ against ≈ 1.6·10³ steps for r = 2). This is the deep-linear
+  picture (Saxe et al. 2014) with depth replaced by the degree n − 1 of the tree.
+- **Bond dimension changes the constant, not the exponent:** r = 4 leaves the origin 2–3 times sooner
+  than r = 2 at the same α.
+- For n = 16 the per-entry scale α^(1/15)/√r is not small for any α we can wait for, so it never
+  sits in this regime; it is left out.
+
+Reproduce: `python experiments/escape_time.py` (about 15 minutes on 4 cores; `results/escape_time.csv`;
+`python experiments/escape_time.py plot` redraws the figure from it).
+
 ## References
 
 - Snikkers, Salazar, Murfet, Troiani, *Interpretability for Turing Machines*, arXiv 2609.04661.

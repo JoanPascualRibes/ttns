@@ -48,10 +48,12 @@ def escape(args):
     return dict(n=n, r=R, alpha=alpha, seed=seed, escape_step=MAX_STEPS, escaped=0)
 
 
-def slope(rows, cfg):
+def slope(rows, cfg, alpha_max=1e-3):
+    """Least-squares slope of log(escape step) against log(alpha), over the small-init end alpha <= alpha_max
+    (at larger alpha the escape takes only tens of steps and the time to descend dominates)."""
     import math
     pts = [(math.log(r["alpha"]), math.log(r["escape_step"])) for r in rows
-           if (r["n"], r["r"]) == cfg and r["escaped"]]
+           if (r["n"], r["r"]) == cfg and r["escaped"] and r["alpha"] <= alpha_max * 1.0001]
     mx = sum(p[0] for p in pts) / len(pts)
     my = sum(p[1] for p in pts) / len(pts)
     return sum((x - mx) * (y - my) for x, y in pts) / sum((x - mx) ** 2 for x, _ in pts)
@@ -73,11 +75,12 @@ def plot(rows):
         ax.loglog([r["alpha"] for r in sub], [r["escape_step"] for r in sub], markers[cfg], color=colors[cfg],
                   ms=5, label=f"n = {n}, r = {R}: slope {slope(rows, cfg):.2f}, predicted {-(n - 3) / (n - 1):.2f}")
         a = sorted({r["alpha"] for r in sub})
-        ref = st.median([r["escape_step"] for r in sub if r["alpha"] == a[-1]])
-        ax.loglog(a, [ref * (x / a[-1]) ** (-(n - 3) / (n - 1)) for x in a], "--", color=colors[cfg], lw=1)
+        ref = st.median([r["escape_step"] for r in sub if r["alpha"] == a[0]])
+        ax.loglog(a, [ref * (x / a[0]) ** (-(n - 3) / (n - 1)) for x in a], "--", color=colors[cfg], lw=1)
     ax.set(xlabel="output scale at init, alpha", ylabel="steps until the loss drops 10% below the origin's",
            title=f"Leaving the origin: TTN without copying, target {TARGET}, lr={LR}\n"
-                 "dashed: predicted slope -(n-3)/(n-1), through the largest alpha")
+                 "slopes fitted for alpha <= 1e-3; dashed: predicted slope\n"
+                 "-(n-3)/(n-1), drawn through the smallest alpha")
     ax.legend(fontsize=8, frameon=False)
     ax.grid(color="#e6e6e6", lw=0.8)
     fig.tight_layout()
@@ -85,6 +88,13 @@ def plot(rows):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["plot"]:  # replot from results/escape_time.csv
+        rows = [{k: (float(v) if k == "alpha" else int(v)) for k, v in r.items()}
+                for r in csv.DictReader(open(ROOT / "results" / "escape_time.csv"))]
+        for cfg in CONFIGS:
+            print(cfg, "slope", slope(rows, cfg), "predicted", -(cfg[0] - 3) / (cfg[0] - 1))
+        plot(rows)
+        sys.exit()
     jobs = list(itertools.product(CONFIGS, ALPHAS, SEEDS))
     jobs.sort(key=lambda j: (-j[0][0], j[1]))  # slow ones first
     with mp.Pool(mp.cpu_count()) as pool:
