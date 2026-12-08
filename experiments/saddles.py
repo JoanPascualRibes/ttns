@@ -134,6 +134,10 @@ if __name__ == "__main__":
 
     fig, axes = plt.subplots(2, len(TARGETS), figsize=(13, 6.2), gridspec_kw={"height_ratios": [3, 2]})
     for k, (name, c, (traj, rows, ey)) in enumerate(zip(TARGETS, COLORS, detailed)):
+        with open(ROOT / "results" / f"saddles_{name}_curve.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["step", "loss", "grad_norm"])
+            w.writerows([(p[0], f"{p[1]:.6e}", f"{p[2]:.6e}") for p in traj])
         with open(ROOT / "results" / f"saddles_{name}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
@@ -166,8 +170,9 @@ if __name__ == "__main__":
         bx.set_xlabel("seed")
     axes[0, 0].set_ylabel("loss (seed 0)")
     axes[1, 0].set_ylabel("final loss")
-    fig.suptitle(f"TTN without copying, n={N}, r={R}, alpha={ALPHA}, lr={LR}. Top: plateaus (dots) with the number "
-                 "of descent directions of the Hessian. Bottom: final loss for 16 seeds. Dotted: best loss of any "
-                 "function of rank k across the root cut. Losses below 1e-12 drawn at 1e-12", fontsize=8.5)
+    fig.suptitle(f"TTN without copying, n={N}, r={R}, alpha={ALPHA}, lr={LR}. Top: loss of seed 0, plateaus (dots) "
+                 "with the number of descent directions of the Hessian. Bottom: final loss for 16 seeds.\n"
+                 "Dotted: best loss of any function of rank k across the root cut. Losses below 1e-12 are drawn "
+                 "at 1e-12.", fontsize=9)
     fig.tight_layout()
     fig.savefig(ROOT / "figures" / "saddles.png", dpi=150)
