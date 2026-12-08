@@ -84,7 +84,8 @@ function across the root split, which does not depend on the gauge.
   (8), and accuracy on the unseen half falls towards chance. The NTK limit is at chance (0.45–0.58).
   Two caveats: at α = 10 the training loss is still ≈ 10⁻² after 30k steps (the kernel is badly
   conditioned), and in the NTK limit the kernel cannot even fit the seen half (train loss ≈ 3·10⁻²),
-  because the TTN's tangent space at init has fewer than 128 directions that matter.
+  because the Jacobian at init has rank 112 < 128: of the 208 parameters, 96 are gauge directions
+  (an invertible 4 × 4 matrix on each of the 6 internal bonds), and 208 − 96 = 112.
 - **Rank decides what is learnable.** `majority` needs rank 4 or 5 across the root and gets 96%.
   `crossed_and` needs rank 15, which bond dimension 4 cannot express: it does not fit even the seen
   half (train loss ≈ 10⁻³) and gets about 72% at every small init. Same kind of formula as `and_or`,
