@@ -48,7 +48,7 @@ def hessian_at(model, flat, H, y):
     return torch.linalg.eigvalsh(torch.autograd.functional.hessian(f, flat))
 
 
-def find_plateaus(traj, window=50, flat=0.01, min_len=20):
+def find_plateaus(traj, window=30, flat=0.01, min_len=10):
     """Plateaus: runs of logged steps where the loss changes by less than a fraction `flat` over
     `window` logged steps (and is not yet ~0). Returns, for each run, the index of its smallest
     gradient norm, i.e. the point closest to the critical point GD is passing."""
@@ -150,16 +150,17 @@ if __name__ == "__main__":
             if e > 1e-10:
                 for a in (ax, bx):
                     a.axhline(e, color="#999999", lw=0.8, ls=":")
-                ax.text(STEPS, e, f" rank {j}", fontsize=7, color="#666666", va="center")
-        for r in rows[:-1]:
+                close = j > 0 and ey[j - 1] / e < 2.5
+                ax.text(STEPS, e, f" rank {j}", fontsize=7, color="#666666", va="top" if close else "bottom")
+        for i, r in enumerate(rows[:-1]):
             ax.plot(r["step"], r["loss"], "o", color="#191919", ms=4)
-            ax.annotate(f"{r['n_neg']} descent", (r["step"], r["loss"]), fontsize=7,
-                        textcoords="offset points", xytext=(4, 5), color="#191919")
+            ax.annotate(f"{r['n_neg']} descent", (r["step"], r["loss"]), fontsize=7, textcoords="offset points",
+                        xytext=(5, 5) if i % 2 == 0 else (5, -11), color="#191919")
         ax.set_title(name)
         ax.set_xlabel("gradient step")
         ax.set_ylim(1e-12, 1)
         fl = [max(r["loss"], 1e-12) for r in finals]
-        bx.plot([s + 0.5 * (i % 2) * 0 for s, i in zip(range(len(fl)), range(len(fl)))], fl, "o", color=c, ms=5)
+        bx.plot(range(len(fl)), fl, "o", color=c, ms=5)
         bx.set_yscale("log")
         bx.set_ylim(1e-12, 1)
         bx.set_xlabel("seed")
@@ -167,6 +168,6 @@ if __name__ == "__main__":
     axes[1, 0].set_ylabel("final loss")
     fig.suptitle(f"TTN without copying, n={N}, r={R}, alpha={ALPHA}, lr={LR}. Top: plateaus (dots) with the number "
                  "of descent directions of the Hessian. Bottom: final loss for 16 seeds. Dotted: best loss of any "
-                 "function of rank k across the root cut", fontsize=8.5)
+                 "function of rank k across the root cut. Losses below 1e-12 drawn at 1e-12", fontsize=8.5)
     fig.tight_layout()
     fig.savefig(ROOT / "figures" / "saddles.png", dpi=150)
