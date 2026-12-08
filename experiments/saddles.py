@@ -19,7 +19,8 @@ sys.path.insert(0, str(ROOT))
 from ttns import BinaryTTN, all_inputs, boolean, cut_spectrum, init_for_output  # noqa: E402
 
 N, R = 8, 2
-ALPHA, LR, STEPS, EVERY = 1e-4, 0.3, 20000, 10
+ALPHA, LR, STEPS, EVERY = 1e-2, 0.3, 30000, 10
+SEEDS = range(16)
 TARGETS = ["and_or", "xor_and", "parity", "majority"]
 
 
@@ -47,7 +48,28 @@ def hessian_at(model, flat, H, y):
     return torch.linalg.eigvalsh(torch.autograd.functional.hessian(f, flat))
 
 
-def run(name, seed=0):
+def find_plateaus(traj, window=50, flat=0.01, min_len=20):
+    """Plateaus: runs of logged steps where the loss changes by less than a fraction `flat` over
+    `window` logged steps (and is not yet ~0). Returns, for each run, the index of its smallest
+    gradient norm, i.e. the point closest to the critical point GD is passing."""
+    L = [p[1] for p in traj]
+    is_flat = [i + window < len(L) and L[i] > 1e-8 and abs(L[i + window] - L[i]) < flat * L[i]
+               for i in range(len(L))]
+    out, i = [], 0
+    while i < len(L):
+        if is_flat[i]:
+            j = i
+            while j + 1 < len(L) and is_flat[j + 1]:
+                j += 1
+            if j - i + 1 >= min_len:
+                out.append(min(range(i, j + window // 2), key=lambda k: traj[k][2]))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def run(name, seed=0, hessians=True):
     X, H = all_inputs(N)
     y = boolean.TARGETS[name](X).double()
     model = BinaryTTN(N, r=R, init=init_for_output(N, R, ALPHA), generator=torch.Generator().manual_seed(seed))
@@ -62,13 +84,7 @@ def run(name, seed=0):
             flat = torch.cat([p.detach().reshape(-1) for p in model.parameters()]).clone()
             traj.append((t, loss.item(), g, flat))
         opt.step()
-    # plateaus: local minima of the gradient norm (over a window), away from the start and the end
-    plateaus, w = [], 15
-    for i in range(w, len(traj) - w):
-        gs = [traj[j][2] for j in range(i - w, i + w + 1)]
-        if traj[i][2] == min(gs) and traj[i][1] > 1e-8:
-            plateaus.append(i)
-    plateaus = [0] + plateaus + [len(traj) - 1]
+    plateaus = (find_plateaus(traj) if hessians else []) + [len(traj) - 1]
     rows = []
     for i in plateaus:
         t, l, g, flat = traj[i]
@@ -86,36 +102,71 @@ def run(name, seed=0):
     return traj, rows, eckart_young(y, N, 4)
 
 
+def seed_run(args):
+    name, seed = args
+    torch.set_num_threads(1)
+    _, rows, _ = run(name, seed, hessians=False)
+    return dict(target=name, seed=seed, **rows[-1])
+
+
+def gauge_dim():
+    """Dimension of the gauge group: an invertible r x r matrix on every internal bond."""
+    return (N - 2) * R * R
+
+
 if __name__ == "__main__":
+    import multiprocessing as mp
+
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     COLORS = ["#257de0", "#f47230", "#00b894", "#ee7fac"]
-    fig, axes = plt.subplots(1, len(TARGETS), figsize=(13, 3.6), sharey=True)
-    for ax, name, c in zip(axes, TARGETS, COLORS):
-        traj, rows, ey = run(name)
+    plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
+
+    with mp.Pool(mp.cpu_count()) as pool:
+        seeds = pool.map(seed_run, [(t, s) for t in TARGETS for s in SEEDS])
+        detailed = pool.map(run, TARGETS)
+    with open(ROOT / "results" / "saddles_seeds.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(seeds[0]))
+        w.writeheader()
+        w.writerows(seeds)
+    print("gauge dimension", gauge_dim())
+
+    fig, axes = plt.subplots(2, len(TARGETS), figsize=(13, 6.2), gridspec_kw={"height_ratios": [3, 2]})
+    for k, (name, c, (traj, rows, ey)) in enumerate(zip(TARGETS, COLORS, detailed)):
         with open(ROOT / "results" / f"saddles_{name}.csv", "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
         print(name, "Eckart-Young", [f"{e:.4f}" for e in ey])
         for r in rows:
-            print("  ", {k: (f"{v:.3g}" if isinstance(v, float) else v) for k, v in r.items()})
-        ax.semilogy([p[0] for p in traj], [p[1] for p in traj], color=c, lw=2)
-        for k, e in enumerate(ey):
+            print("  ", {key: (f"{v:.3g}" if isinstance(v, float) else v) for key, v in r.items()})
+        finals = [r for r in seeds if r["target"] == name]
+        print("   final losses over seeds:", sorted(round(r["loss"], 4) for r in finals),
+              "| (neg, zero) at end:", sorted({(r["n_neg"], r["n_zero"]) for r in finals}))
+        ax, bx = axes[0, k], axes[1, k]
+        ax.semilogy([p[0] for p in traj], [max(p[1], 1e-12) for p in traj], color=c, lw=2)
+        for j, e in enumerate(ey):
             if e > 1e-10:
-                ax.axhline(e, color="#999999", lw=0.8, ls=":")
-                ax.text(STEPS, e, f" rank {k}", fontsize=7, color="#666666", va="center")
-        for r in rows[1:-1]:
+                for a in (ax, bx):
+                    a.axhline(e, color="#999999", lw=0.8, ls=":")
+                ax.text(STEPS, e, f" rank {j}", fontsize=7, color="#666666", va="center")
+        for r in rows[:-1]:
             ax.plot(r["step"], r["loss"], "o", color="#191919", ms=4)
-            ax.annotate(f"{r['n_neg']}−/{r['n_zero']}0", (r["step"], r["loss"]), fontsize=7,
-                        textcoords="offset points", xytext=(3, 4), color="#191919")
-        ax.set_title(name, fontsize=9)
+            ax.annotate(f"{r['n_neg']} descent", (r["step"], r["loss"]), fontsize=7,
+                        textcoords="offset points", xytext=(4, 5), color="#191919")
+        ax.set_title(name)
         ax.set_xlabel("gradient step")
-        ax.spines[["top", "right"]].set_visible(False)
-    axes[0].set_ylabel("loss")
-    fig.suptitle(f"Plateaus of a TTN without copying (n={N}, r={R}, alpha={ALPHA}). Dots: plateaus, labelled "
-                 "(descent directions)−/(flat directions)0 of the Hessian; dotted: best loss at each rank across "
-                 "the root cut", fontsize=9)
+        ax.set_ylim(1e-12, 1)
+        fl = [max(r["loss"], 1e-12) for r in finals]
+        bx.plot([s + 0.5 * (i % 2) * 0 for s, i in zip(range(len(fl)), range(len(fl)))], fl, "o", color=c, ms=5)
+        bx.set_yscale("log")
+        bx.set_ylim(1e-12, 1)
+        bx.set_xlabel("seed")
+    axes[0, 0].set_ylabel("loss (seed 0)")
+    axes[1, 0].set_ylabel("final loss")
+    fig.suptitle(f"TTN without copying, n={N}, r={R}, alpha={ALPHA}, lr={LR}. Top: plateaus (dots) with the number "
+                 "of descent directions of the Hessian. Bottom: final loss for 16 seeds. Dotted: best loss of any "
+                 "function of rank k across the root cut", fontsize=8.5)
     fig.tight_layout()
     fig.savefig(ROOT / "figures" / "saddles.png", dpi=150)
