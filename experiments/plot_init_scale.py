@@ -45,7 +45,8 @@ def main():
         ax.grid(axis="y", color="#e6e6e6", lw=0.8)
         ax.set_axisbelow(True)
     axes[0].axhline(0.5, color="#999999", lw=1, ls=":")
-    axes[1].text(xs[0] - 0.25, axes[1].get_ylim()[1], "◂ = target's rank", fontsize=8, color="#666666", va="top")
+    axes[1].set_title("◂ marks the target's own rank", fontsize=8, color="#666666")
+    axes[2].set_title("large alpha does not fit even the seen half in 30k steps", fontsize=8, color="#666666")
     axes[0].legend(fontsize=8, frameon=False, loc="lower left")
     fig.suptitle("TTN without copying, n = 8, r = 4, trained on a random half of the truth table "
                  "(median and range over 5 seeds)", fontsize=10)

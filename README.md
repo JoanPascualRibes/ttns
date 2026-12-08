@@ -31,7 +31,9 @@ nodes versus a fixed circuit structure where only the tensors are trained.
 - `ttns/boolean.py`: target functions (AND, OR, parity, majority, dictator, and tree-aligned and
   misaligned AND/OR and XOR/AND formulas).
 - `ttns/train.py`: full-batch gradient descent on all 2^n inputs with squared loss.
-- `examples.py`: runs everything below; results go to `results/` (CSV) and `figures/` (PNG).
+- `examples.py`: runs the first results below; results go to `results/` (CSV) and `figures/` (PNG).
+- `experiments/`: one script per later experiment (still without copying), each documented in its
+  docstring and in a section below.
 
 ```bash
 pip install -r requirements.txt
@@ -60,6 +62,36 @@ drops when a new direction on the bond switches on.
 
 ![Parity spectra](figures/spectra_parity_n8.png)
 ![AND/OR spectra](figures/spectra_and_or_n8.png)
+
+## Which function is learned from half the truth table? (init scale, no copying)
+
+With the full truth table there is nothing to choose: in a tree without copying, an exact fit at the
+minimal bond dimension fixes the subspace on every bond. So to ask *which* function GD learns, the
+network is trained on a random half of the 256 inputs of an 8-input formula, with bond dimension 4
+(more than the tree-aligned targets need), and scored on the half it never sees. The knob is the output
+scale α at init (`init_for_output`: per-entry scale α^(1/7)/√r, since the output is a product of 7 node
+tensors). The model is centred (f_θ − f_θ₀, so its output at init is 0), and the α → ∞ end is the
+NTK limit, computed in closed form as kernel regression. The middle panel is the rank of the learned
+function across the root split, which does not depend on the gauge.
+
+![Init scale](figures/init_scale.png)
+
+- **Small init (α ≤ 0.1) generalises perfectly on tree-aligned targets.** `dictator`, `and_or`,
+  `xor_and` and `parity` reach 100% on the unseen half, and at α = 10⁻³ the learned function has
+  exactly the target's rank across the root (1 for `dictator`, 2 for the rest). Among the many
+  functions that fit the seen half, GD picks the low-rank one, and that one is the target.
+- **Large init loses it.** As α grows the learned rank climbs to the maximum the centred model allows
+  (8), and accuracy on the unseen half falls towards chance. The NTK limit is at chance (0.45–0.58).
+  Two caveats: at α = 10 the training loss is still ≈ 10⁻² after 30k steps (the kernel is badly
+  conditioned), and in the NTK limit the kernel cannot even fit the seen half (train loss ≈ 3·10⁻²),
+  because the TTN's tangent space at init has fewer than 128 directions that matter.
+- **Rank decides what is learnable.** `majority` needs rank 4 or 5 across the root and gets 96%.
+  `crossed_and` needs rank 15, which bond dimension 4 cannot express: it does not fit even the seen
+  half (train loss ≈ 10⁻³) and gets about 72% at every small init. Same kind of formula as `and_or`,
+  only misaligned with the tree.
+
+Reproduce: `python experiments/init_scale.py && python experiments/plot_init_scale.py` (about an hour
+on 4 CPU cores; results in `results/init_scale.csv`, with the top 8 singular values across the root).
 
 ## References
 
