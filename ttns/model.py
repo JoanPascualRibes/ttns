@@ -51,3 +51,23 @@ def bond_spectra(messages):
     The number of non-negligible singular values is the rank the network actually uses on that bond.
     """
     return [torch.linalg.svdvals(m.transpose(0, 1)) for m in messages[:-1]]
+
+
+def init_for_output(n, r, alpha):
+    """Per-entry init std for which the TTN's output at init has scale about alpha.
+
+    The output is a product of n - 1 node tensors along every path, so the per-entry scale is
+    alpha^(1/(n-1)) (divided by sqrt(r) to undo the sum over each bond). Small alpha is the rich,
+    saddle-to-saddle regime; large alpha (with a centred model) the lazy, kernel regime.
+    """
+    return alpha ** (1 / (n - 1)) / r ** 0.5
+
+
+def cut_spectrum(f, n):
+    """Singular values of a function on {0,1}^n (values in the order of all_inputs) across the root cut.
+
+    The function is reshaped into a 2^(n/2) x 2^(n/2) matrix (left half of the bits x right half).
+    Its rank is the bond dimension the two bonds into the root need; it does not depend on the gauge.
+    """
+    h = 2 ** (n // 2)
+    return torch.linalg.svdvals(f.reshape(h, h))

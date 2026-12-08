@@ -1,3 +1,3 @@
-from .model import BinaryTTN, all_inputs, bond_spectra
-from .train import train
+from .model import BinaryTTN, all_inputs, bond_spectra, cut_spectrum, init_for_output
+from .train import fit, train
 from . import boolean
