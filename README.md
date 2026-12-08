@@ -94,6 +94,37 @@ function across the root split, which does not depend on the gauge.
 Reproduce: `python experiments/init_scale.py && python experiments/plot_init_scale.py` (about an hour
 on 4 CPU cores; results in `results/init_scale.csv`, with the top 8 singular values across the root).
 
+## Which critical points does training pass through? (no copying)
+
+Same TTN, now with bond dimension 2 and the full truth table, from small init (α = 0.01, lr 0.3). Along
+the way the script finds the plateaus (runs where the loss barely changes) and, at the point of each
+with the smallest gradient, computes the full Hessian (52 parameters): how many directions go down,
+how many are flat. The dotted lines are the Eckart–Young losses, the best any function of rank k
+across the root split can do.
+
+![Saddles](figures/saddles.png)
+
+- **The plateaus sit on the Eckart–Young levels.** `parity` and `xor_and` go rank 0 → rank 1 → exact,
+  and their plateaus are at exactly the rank-0 and rank-1 losses (0.25 and 0.125 for `parity`, 0.234
+  and 0.117 for `xor_and`). For `parity` the rank-1 plateau is the loss of predicting the mean ½.
+  So the network adds one direction across the root at a time, as deep linear networks add one
+  singular mode at a time.
+- **They are saddles, not minima.** Each plateau has descent directions in its Hessian (9–25 at the
+  plateaus marked). Yet `parity` stays on its rank-1 plateau for 20k steps with seed 0, and 12 of 16
+  seeds have not left it after 30k: its negative eigenvalues are tiny (about −4·10⁻⁴ against 1 for the
+  largest).
+- **The minima are non-degenerate up to gauge.** Every minimum found has exactly 24 zero Hessian
+  eigenvalues, the dimension of the gauge group (an invertible 2 × 2 matrix on each of the 6 internal
+  bonds), and no others.
+- **`majority` at r = 2 ends at loss 0.0219 for all 16 seeds**, a minimum with no descent directions.
+  Majority needs rank 3 on the bonds out of each pair (the pair's count can be 0, 1 or 2), so r = 2
+  cannot fit it; since every seed lands at the same loss, this looks like the best r = 2 can do
+  rather than a spurious local minimum (not proved).
+
+Reproduce: `python experiments/saddles.py` (about 10 minutes on 4 cores; per-plateau Hessian counts
+in `results/saddles_<target>.csv`, loss curves in `results/saddles_<target>_curve.csv`, final points
+for every seed in `results/saddles_seeds.csv`).
+
 ## References
 
 - Snikkers, Salazar, Murfet, Troiani, *Interpretability for Turing Machines*, arXiv 2609.04661.
